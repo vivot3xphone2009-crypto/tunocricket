@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tuno Cricket - Watch & Earn</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+    <style>
+        :root { --primary: #2e7d32; --accent: #d32f2f; --bg: #f4f7f6; --card: #ffffff; --text: #333333; }
+        
+        /* Dark Mode Colors */
+        body.dark-mode { --bg: #121212; --card: #1e1e1e; --text: #eeeeee; }
+
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',sans-serif; -webkit-tap-highlight-color:transparent; }
+        body { background: var(--bg); color: var(--text); height:100vh; overflow:hidden; display:flex; flex-direction:column; transition: background 0.3s, color 0.3s; }
+
+        /* Popups */
+        .modal-overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:99999; align-items:center; justify-content:center; padding:20px; }
+        .modal-card { background: var(--card); color: var(--text); padding:25px; border-radius:15px; text-align:center; width:100%; max-width:320px; box-shadow:0 10px 25px rgba(0,0,0,0.3); }
+        
+        /* App Bar */
+        .app-bar { background:var(--primary); color:white; padding:15px; font-weight:bold; display:flex; justify-content:space-between; align-items:center; z-index:1000; box-shadow:0 2px 5px rgba(0,0,0,0.2); }
+        .app-bar-icons { display: flex; align-items: center; gap: 20px; }
+        .app-bar-icons i { cursor: pointer; font-size: 18px; }
+
+        .content { flex:1; padding:15px; overflow-y:auto; margin-bottom:115px; }
+        .screen { display:none; } .screen.active { display:block; }
+        
+        .search-box { background: var(--card); color: var(--text); display:flex; align-items:center; padding:12px; border-radius:12px; margin-bottom:15px; box-shadow:0 4px 10px rgba(0,0,0,0.05); }
+        .search-box input { border:none; outline:none; width:100%; font-size:16px; background:transparent; color:inherit; margin-left:10px; }
+
+        .match-card { background: var(--card); color: var(--text); border-radius:15px; overflow:hidden; box-shadow:0 4px 10px rgba(0,0,0,0.1); margin-bottom:15px; border: 1px solid rgba(255,255,255,0.05); }
+        .match-card img { width:100%; height:170px; object-fit:cover; }
+        .btn-play { background:var(--accent); color:white; border:none; padding:10px; border-radius:8px; width:100%; font-weight:bold; cursor:pointer; }
+
+        /* Streaming Overlays */
+        .overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:black; z-index:10000; flex-direction:column; }
+        .overlay-header { background:#1b5e20; color:white; padding:15px; display:flex; align-items:center; gap:15px; }
+        iframe { width:100%; height:100%; border:none; background:white; }
+        
+        /* Wallet */
+        .balance-box { background: rgba(46, 125, 50, 0.1); padding:20px; border-radius:15px; border:2px dashed var(--primary); text-align:center; margin-bottom:15px; }
+        .action-btn { background:#0d47a1; color:white; border:none; padding:12px; width:100%; border-radius:10px; margin-top:10px; font-weight:bold; cursor:pointer; }
+        .trans-card { background: var(--card); padding:10px; border-radius:8px; margin-top:8px; font-size:13px; border-left: 4px solid #ccc; }
+
+        /* Bottom Nav */
+        .bottom-nav { background: var(--card); position:fixed; bottom:0; width:100%; display:flex; justify-content:space-around; padding:10px 0; box-shadow:0 -2px 10px rgba(0,0,0,0.1); transition: background 0.3s; }
+        .nav-item { color:#888; text-align:center; font-size:20px; flex:1; cursor:pointer; }
+        .nav-item.active { color:var(--primary); }
+    </style>
+</head>
+<div id="offline" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:#fff;z-index:99999;font-family:Arial;text-align:center;padding-top:250px;">
+    <h1>📡 No Internet</h1>
+    <p>Please check your internet connection.</p>
+    <button onclick="location.reload()">Retry</button>
+</div>
+
+<script>
+function checkInternet() {
+    if (navigator.onLine) {
+        document.getElementById("offline").style.display = "none";
+    } else {
+        document.getElementById("offline").style.display = "block";
+    }
+}
+
+window.addEventListener("online", checkInternet);
+window.addEventListener("offline", checkInternet);
+checkInternet();
+</script>
+<body id="main-body">
+
+    <!-- UPDATE MODAL -->
+    <div id="updateModal" class="modal-overlay">
+        <div class="modal-card">
+            <i class="fas fa-rocket" style="font-size:40px; color:var(--accent); margin-bottom:15px;"></i>
+            <h2>New Update!</h2>
+            <p id="upMsg">Please update the app to continue.</p>
+            <a id="upLink" href="#" style="background:var(--primary); color:white; padding:12px; display:block; border-radius:10px; text-decoration:none; font-weight:bold; margin-top:15px;">Update Now</a>
+        </div>
+    </div>
+
+    <!-- NOTIFICATION MODAL -->
+    <div id="notifModal" class="modal-overlay" onclick="this.style.display='none'">
+        <div class="modal-card">
+            <i class="fas fa-bell" style="font-size:35px; color:#ff8f00; margin-bottom:15px;"></i>
+            <h3 id="popTitle">Notification</h3>
+            <p id="popMsg">Message details...</p>
+            <button style="background:#666; color:white; border:none; padding:10px 20px; border-radius:8px; margin-top:10px;">Close</button>
+        </div>
+    </div>
+
+    <!-- OVERLAYS -->
+    <div id="videoOverlay" class="overlay">
+        <div class="overlay-header">
+            <i class="fas fa-arrow-left" onclick="closeStream()"></i> <span id="vTitle">Live</span>
+        </div>
+        <div style="flex:1; display:flex; align-items:center; background:#000;">
+            <video id="vPlayer" controls autoplay playsinline style="width:100%;"></video>
+        </div>
+    </div>
+    <div id="webOverlay" class="overlay">
+        <div class="overlay-header">
+            <i class="fas fa-arrow-left" onclick="closeStream()"></i> <span id="wTitle">Live Page</span>
+        </div>
+        <iframe id="webIframe" src=""></iframe>
+    </div>
+
+    <!-- APP BAR -->
+    <div class="app-bar">
+        <span>Tuno Cricket</span>
+        <div class="app-bar-icons">
+            <i class="fas fa-moon" id="theme-btn" onclick="toggleTheme()"></i>
+            <i class="fas fa-share-alt" onclick="shareApp()"></i>
+        </div>
+    </div>
+
+    <div class="content">
+        <!-- Home -->
+        <div id="home" class="screen active">
+            <div class="search-box">
+                <i class="fas fa-search" style="color:var(--primary)"></i>
+                <input type="text" id="searchInput" placeholder="Search matches..." onkeyup="searchMatches()">
+            </div>
+            <div id="matchList"></div>
+        </div>
+
+        <!-- Live Score -->
+        <div id="live" class="screen">
+            <h3 style="margin-bottom:15px; color:#f9a825"><i class="fas fa-broadcast-tower"></i> Live Score Page</h3>
+            <div id="scoreList"></div>
+        </div>
+
+        <!-- Wallet -->
+        <div id="profile" class="screen">
+            <div class="balance-box">
+                <p>Earning Wallet</p>
+                <h1 style="color:var(--primary)">₹<span id="wMoney">0</span></h1>
+                <small>Usage: <span id="wHrs">0</span> Hours</small>
+            </div>
+            <button class="action-btn" onclick="window.location.href='upi://pay?pa=cf.tunoofficial@cashfreensdlpb&pn=TunoCricket&cu=INR'">
+                <i class="fas fa-hand-holding-heart"></i> Give Me
+            </button>
+            <div style="margin-top:20px;">
+                <input type="text" id="upiId" placeholder="UPI ID (example@upi)" style="width:100%; padding:12px; border-radius:8px; border:1px solid #ddd; background: var(--card); color: var(--text);">
+                <button class="btn-play" style="margin-top:10px; background:var(--primary)" onclick="requestWithdraw()">Withdraw Cash</button>
+            </div>
+            <div id="transList" style="margin-top:15px;"></div>
+        </div>
+    </div>
+
+    <!-- BOTTOM NAV -->
+    <div class="bottom-nav">
+        <div class="nav-item active" onclick="showTab('home', this)"><i class="fas fa-home"></i><br>Home</div>
+        <div class="nav-item" onclick="showTab('live', this)"><i class="fas fa-globe"></i><br>Live</div>
+        <div class="nav-item" onclick="showTab('profile', this)"><i class="fas fa-wallet"></i><br>Wallet</div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getDatabase, ref, onValue, push } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCvJQAgJpNzosQytsEWYNRlI69hVf7Asv0",
+            authDomain: "tunocricket-76104.firebaseapp.com",
+            databaseURL: "https://tunocricket-76104-default-rtdb.firebaseio.com",
+            projectId: "tunocricket-76104",
+            storageBucket: "tunocricket-76104.firebasestorage.app",
+            messagingSenderId: "646538007861",
+            appId: "1:646538007861:web:6e7047bfd92b01f710287c"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const CURRENT_VERSION = "1.0";
+        const myUID = localStorage.getItem('tuno_uid') || 'U' + Date.now();
+        localStorage.setItem('tuno_uid', myUID);
+
+        // Update Checker
+        onValue(ref(db, 'app_update'), (s) => {
+            const d = s.val();
+            if (d && d.version !== CURRENT_VERSION) {
+                document.getElementById('upMsg').innerText = d.message;
+                document.getElementById('upLink').href = d.url;
+                document.getElementById('updateModal').style.display = 'flex';
+            }
+        });
+
+        // Notifications
+        let lastN = localStorage.getItem('last_notif') || 0;
+        onValue(ref(db, 'app_notification'), (s) => {
+            const d = s.val();
+            if (d && d.timestamp > lastN) {
+                document.getElementById('popTitle').innerText = d.title;
+                document.getElementById('popMsg').innerText = d.message;
+                document.getElementById('notifModal').style.display = 'flex';
+                localStorage.setItem('last_notif', d.timestamp);
+            }
+        });
+
+        // Matches
+        onValue(ref(db, 'live_matches'), (s) => {
+            const mBox = document.getElementById('matchList');
+            const sBox = document.getElementById('scoreList');
+            mBox.innerHTML = ""; sBox.innerHTML = "";
+            s.forEach((c) => {
+                const v = c.val();
+                mBox.innerHTML += `<div class="match-card"><img src="${v.thumb}"><div class="match-info" style="padding:12px"><h3>${v.title}</h3><button class="btn-play" onclick="smartOpen('${v.m3u8}','${v.title}')">Watch Live</button></div></div>`;
+                if(v.live_page_link) sBox.innerHTML += `<div class="match-card" style="padding:15px; display:flex; justify-content:space-between; align-items:center;"><b>${v.title}</b><button onclick="smartOpen('${v.live_page_link}','Score')" style="background:var(--primary); color:white; border:none; padding:8px 15px; border-radius:5px;">Score</button></div>`;
+            });
+        });
+
+        // Withdrawal Status
+        onValue(ref(db, 'withdrawals'), (s) => {
+            const tList = document.getElementById('transList');
+            tList.innerHTML = "<h4>History</h4>";
+            s.forEach((c) => {
+                const d = c.val();
+                if(d.uid === myUID) {
+                    let clr = d.status === "Successful" ? "green" : (d.status === "Failed" ? "red" : "orange");
+                    tList.innerHTML += `<div class="trans-card" style="border-left-color:${clr}"><b>₹${d.amount}</b> - <span style="color:${clr}">${d.status}</span><br><small>${d.date}</small></div>`;
+                }
+            });
+        });
+
+        window.requestWithdraw = () => {
+            const upi = document.getElementById('upiId').value;
+            const mins = parseInt(localStorage.getItem('t_mins') || 0);
+            const hrs = Math.floor(mins / 60);
+            if(!upi.includes('@') || hrs < 1) return alert("Check Details!");
+            push(ref(db, 'withdrawals'), { uid: myUID, upi, amount: hrs, status: "Pending", date: new Date().toLocaleString() })
+            .then(() => { localStorage.setItem('t_mins', 0); alert("Request Sent!"); location.reload(); });
+        }
+    </script>
+
+    <script>
+        // DARK MODE LOGIC
+        function toggleTheme() {
+            const body = document.body;
+            const themeBtn = document.getElementById('theme-btn');
+            body.classList.toggle('dark-mode');
+            
+            if(body.classList.contains('dark-mode')) {
+                localStorage.setItem('tuno_theme', 'dark');
+                themeBtn.classList.replace('fa-moon', 'fa-sun');
+            } else {
+                localStorage.setItem('tuno_theme', 'light');
+                themeBtn.classList.replace('fa-sun', 'fa-moon');
+            }
+        }
+
+        // Apply theme on start
+        if(localStorage.getItem('tuno_theme') === 'dark') {
+            document.body.classList.add('dark-mode');
+            document.getElementById('theme-btn').classList.replace('fa-moon', 'fa-sun');
+        }
+
+        function smartOpen(url, title) {
+    window.location.href = url;
+}
+
+        function closeStream() {
+            document.getElementById('vPlayer').pause();
+            document.getElementById('webIframe').src = "";
+            document.getElementById('videoOverlay').style.display = 'none';
+            document.getElementById('webOverlay').style.display = 'none';
+        }
+
+        function shareApp() {
+            const url = "https://tunoallapp.blogspot.com/?m=1";
+            if (navigator.share) navigator.share({ title: 'Tuno Cricket', url });
+            else window.open("https://api.whatsapp.com/send?text=" + url);
+        }
+
+        function showTab(id, el) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            el.classList.add('active');
+        }
+
+        function searchMatches() {
+            let input = document.getElementById('searchInput').value.toLowerCase();
+            let cards = document.getElementsByClassName('match-card');
+            for(let card of cards) {
+                card.style.display = card.innerText.toLowerCase().includes(input) ? "block" : "none";
+            }
+        }
+
+        // Timer
+        let mins = parseInt(localStorage.getItem('t_mins') || 0);
+        setInterval(() => {
+            mins++;
+            localStorage.setItem('t_mins', mins);
+            document.getElementById('wHrs').innerText = Math.floor(mins/60);
+            document.getElementById('wMoney').innerText = Math.floor(mins/60);
+        }, 60000);
+        
+        window.onload = () => {
+            document.getElementById('wHrs').innerText = Math.floor(mins/60);
+            document.getElementById('wMoney').innerText = Math.floor(mins/60);
+        }
+    </script>
+</body>
+</html>
+<head><script>(function(s){s.dataset.zone='10813944',s.src='https://n6wxm.com/vignette.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script></head>
+<head><script src="https://pl28968171.effectivecpmnetwork.com/b0/74/82/b0748213663215347984c4d8f0d31464.js"></script>
+</head>
